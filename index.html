@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Control Biológico con Audio - SONATA</title>
+    <!-- Tailwind CSS para el diseño UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons para botones limpios -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #050b07;
+        }
+        input[type="range"] {
+            accent-color: #10b981;
+        }
+        .microscope-lens {
+            box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.95), 0 0 40px rgba(16, 185, 129, 0.1);
+        }
+        /* Animaciones para alertas visuales de audio */
+        .pulse-audio {
+            animation: pulse-border 1.5s infinite;
+        }
+        @keyframes pulse-border {
+            0% { border-color: rgba(16, 185, 129, 0.3); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.3); }
+            70% { border-color: rgba(16, 185, 129, 0.8); box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+            100% { border-color: rgba(16, 185, 129, 0.3); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+    </style>
+</head>
+<body class="text-gray-100 min-h-screen flex flex-col overflow-x-hidden">
+
+    <!-- Header / Navbar -->
+    <header class="border-b border-emerald-950/40 bg-emerald-950/10 backdrop-blur-md py-4 px-6 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-emerald-500/10 p-2 rounded-xl border border-emerald-500/30">
+                    <i data-lucide="microscope" class="w-6 h-6 text-emerald-400"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-emerald-50">SONATA &bull; Bio-Fungicida Bayer</h1>
+                    <p class="text-xs text-emerald-400/80">Simulación Guiada por Voz de Acción Preventiva en Jitomate</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <!-- Estado del Audio en el Header -->
+                <div id="audio-indicator" class="flex items-center gap-2 bg-emerald-950/60 px-3 py-1.5 rounded-xl border border-emerald-500/20 text-xs text-emerald-400">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span id="audio-status-text">Audio Listo</span>
+                </div>
+                <button id="btn-info" class="flex items-center gap-2 bg-emerald-950/40 hover:bg-emerald-900/40 text-emerald-300 text-sm px-4 py-2 rounded-xl border border-emerald-800/40 transition">
+                    <i data-lucide="info" class="w-4 h-4"></i> Explicación Científica
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Simulation Viewport (Canvas) -->
+        <div class="lg:col-span-8 flex flex-col gap-4">
+            <!-- Canvas Container -->
+            <div class="relative bg-black rounded-3xl overflow-hidden aspect-video w-full border border-emerald-950/50 microscope-lens flex items-center justify-center">
+                <canvas id="simulationCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
+                
+                <!-- HUD Overlay -->
+                <div class="absolute top-4 left-4 right-4 pointer-events-none flex justify-between items-start">
+                    <div class="bg-black/75 backdrop-blur-md px-3 py-1.5 rounded-lg border border-emerald-500/20 text-xs text-emerald-400 font-mono flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                        VISTA DE LENTE: x450
+                    </div>
+                    <div class="bg-black/75 backdrop-blur-md px-3 py-1.5 rounded-lg border border-emerald-500/20 text-xs text-emerald-400 font-mono flex items-center gap-1.5">
+                        <i data-lucide="volume-2" class="w-3.5 h-3.5 text-emerald-400"></i> Narrador Activo
+                    </div>
+                </div>
+
+                <!-- Subtítulos de Narración por Voz (Crucial para cuando no tienen bocinas) -->
+                <div id="subtitles-box" class="absolute bottom-20 left-4 right-4 bg-black/85 backdrop-blur-md px-6 py-3 rounded-2xl border border-emerald-500/30 text-center text-sm md:text-base text-emerald-300 font-medium transition-all duration-300 min-h-[50px] flex items-center justify-center shadow-2xl">
+                    <span id="subtitles-text">Haga clic en "Comenzar" para activar la narración de voz y simulación.</span>
+                </div>
+
+                <!-- Live stats box inside canvas overlay -->
+                <div class="absolute bottom-4 left-4 pointer-events-none bg-black/80 backdrop-blur-md p-3 rounded-2xl border border-emerald-900/40 text-xs max-w-xs space-y-1">
+                    <p class="text-gray-400 font-semibold mb-1">Métricas de la Hoja:</p>
+                    <div class="flex justify-between gap-4">
+                        <span>Esporas fúngicas:</span>
+                        <span id="stat-fungi-spores" class="font-mono text-purple-400">12</span>
+                    </div>
+                    <div class="flex justify-between gap-4">
+                        <span>Micelio activo:</span>
+                        <span id="stat-fungi-mycelium" class="font-mono text-pink-400">0%</span>
+                    </div>
+                    <div class="flex justify-between gap-4">
+                        <span>Endosporas de Bacillus:</span>
+                        <span id="stat-bacillus-spores" class="font-mono text-cyan-400">0</span>
+                    </div>
+                    <div class="flex justify-between gap-4">
+                        <span>Bacterias activas:</span>
+                        <span id="stat-bacillus-active" class="font-mono text-emerald-400">0</span>
+                    </div>
+                </div>
+
+                <!-- Pantalla de Bienvenida / Activador de Audio (Requerimiento de navegadores modernos) -->
+                <div id="audio-start-overlay" class="absolute inset-0 bg-black/95 flex flex-col items-center justify-center p-6 text-center z-20">
+                    <div class="bg-emerald-500/10 p-5 rounded-full border border-emerald-500/30 mb-4 animate-bounce">
+                        <i data-lucide="volume-2" class="w-12 h-12 text-emerald-400"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-emerald-50 mb-2">Simulador con Narración por Voz</h2>
+                    <p class="text-sm text-gray-400 max-w-md mb-6">
+                        Para poder escuchar la descripción del experimento y los efectos biológicos, los navegadores requieren que interactúes con la pantalla primero.
+                    </p>
+                    <button id="btn-start-simulation" class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-lg px-8 py-4 rounded-2xl shadow-lg shadow-emerald-500/20 transition flex items-center gap-3">
+                        <i data-lucide="play" class="w-5 h-5 fill-current"></i>
+                        Comenzar Experimento
+                    </button>
+                </div>
+
+                <!-- Custom Notification system inside Canvas -->
+                <div id="canvas-alert" class="absolute top-1/3 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-black/95 border border-emerald-500/40 text-emerald-400 px-6 py-4 rounded-2xl text-center hidden pointer-events-none transition-all duration-300 max-w-md">
+                    <p class="font-bold text-lg mb-1" id="alert-title">¡Simulación Iniciada!</p>
+                    <p class="text-sm text-gray-300" id="alert-desc">Las esporas de hongo están germinando.</p>
+                </div>
+            </div>
+
+            <!-- Canvas Quick Actions -->
+            <div class="flex flex-wrap items-center justify-between gap-4 bg-emerald-950/10 p-4 rounded-2xl border border-emerald-950/40">
+                <div class="flex items-center gap-2">
+                    <button id="btn-play" class="bg-emerald-600 hover:bg-emerald-500 text-white p-3 rounded-xl font-medium transition flex items-center justify-center gap-2">
+                        <i data-lucide="pause" id="play-icon" class="w-5 h-5"></i>
+                        <span id="play-text">Pausar</span>
+                    </button>
+                    <button id="btn-reset" class="bg-zinc-800 hover:bg-zinc-700 text-gray-200 p-3 rounded-xl transition flex items-center justify-center" title="Reiniciar">
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Botón de Aspersión parpadeando suavemente para incentivar la acción -->
+                    <button id="btn-spray" class="bg-cyan-600 hover:bg-cyan-500 text-white px-6 py-4 rounded-xl font-bold transition flex items-center gap-2 shadow-lg shadow-cyan-950/40 pulse-audio border-2 border-cyan-400/20">
+                        <i data-lucide="droplet" class="w-5 h-5 animate-bounce"></i>
+                        ¡Aspersión Foliar (SONATA)!
+                    </button>
+                    <button id="btn-add-fungus" class="bg-purple-950/40 hover:bg-purple-900/40 text-purple-300 border border-purple-800/30 px-4 py-4 rounded-xl text-sm transition flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        Inocular Hongo
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls & Information Panel -->
+        <div class="lg:col-span-4 flex flex-col gap-6">
+            <!-- Control de Volumen del Narrador -->
+            <div class="bg-zinc-900/60 p-5 rounded-3xl border border-zinc-800/80 space-y-3">
+                <h3 class="text-sm font-bold text-emerald-50 flex items-center justify-between">
+                    <span class="flex items-center gap-2">
+                        <i data-lucide="volume-2" class="w-4 h-4 text-emerald-400"></i>
+                        Control de Audio
+                    </span>
+                    <button id="btn-mute" class="text-emerald-400 hover:text-emerald-300 transition text-xs flex items-center gap-1">
+                        <i data-lucide="volume-2" id="mute-icon" class="w-4 h-4"></i> Mute
+                    </button>
+                </h3>
+                <div class="flex items-center gap-3">
+                    <i data-lucide="volume-x" class="w-4 h-4 text-gray-500"></i>
+                    <input type="range" id="slide-volume" min="0" max="1" step="0.1" value="0.8" class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer">
+                    <i data-lucide="volume-2" class="w-4 h-4 text-emerald-400"></i>
+                </div>
+            </div>
+
+            <!-- Parameters control card -->
+            <div class="bg-zinc-900/60 p-6 rounded-3xl border border-zinc-800/80 flex flex-col gap-5">
+                <h3 class="text-md font-bold text-emerald-50 flex items-center gap-2">
+                    <i data-lucide="sliders" class="w-5 h-5 text-emerald-400"></i>
+                    Parámetros de Simulación
+                </h3>
+
+                <hr class="border-zinc-800/60">
+
+                <!-- Control: Growth speed of fungus -->
+                <div class="space-y-2">
+                    <div class="flex justify-between text-sm">
+                        <span class="text-gray-300">Crecimiento Fúngico</span>
+                        <span id="val-fungus-speed" class="text-purple-400 font-mono font-semibold">1.0x</span>
+                    </div>
+                    <input type="range" id="slide-fungus-speed" min="0" max="3" step="0.1" value="1" class="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer">
+                    <p class="text-[11px] text-gray-400">Regula la velocidad con la que germinan las esporas y se extienden las hifas.</p>
+                </div>
+
+                <!-- Control: Bacillus concentration -->
+                <div class="space-y-2">
+                    <div class="flex justify-between text-sm">
+                        <span class="text-gray-300">Carga de Endosporas / Gota</span>
+                        <span id="val-spray-amount" class="text-cyan-400 font-mono font-semibold">50 esp.</span>
+                    </div>
+                    <input type="range" id="slide-spray-amount" min="10" max="150" step="10" value="50" class="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer">
+                    <p class="text-[11px] text-gray-400">Número de esporas biológicas de SONATA liberadas en cada aspersión.</p>
+                </div>
+
+                <!-- Action explanations / Legend -->
+                <div class="bg-black/40 p-4 rounded-2xl border border-zinc-800/50 space-y-3 text-xs">
+                    <p class="font-semibold text-emerald-400 mb-2 flex items-center gap-1.5">
+                        <i data-lucide="book-open" class="w-3.5 h-3.5"></i> Leyenda del Visor:
+                    </p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3.5 h-3.5 rounded-full bg-purple-500/80 border border-purple-300/50 block"></span>
+                            <span>Espora de Hongo</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-3.5 h-3.5 rounded-md bg-cyan-400 border border-cyan-200 block"></span>
+                            <span>Endospora Bacillus</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-1.5 h-4 bg-emerald-400 rounded-full block"></span>
+                            <span>Bacteria Activa</span>
+                        </div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="w-3.5 h-3.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 block animate-pulse"></span>
+                            <span>Halo Inhibidor</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Science mechanism card -->
+            <div class="bg-gradient-to-br from-emerald-950/20 to-zinc-950/30 p-6 rounded-3xl border border-emerald-950/40 space-y-4">
+                <h4 class="text-emerald-400 font-semibold text-sm flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    Mecanismo Preventivo
+                </h4>
+                <p class="text-xs text-gray-300 leading-relaxed">
+                    <strong>SONATA</strong> contiene endosporas de la bacteria benéfica <em>Bacillus pumilus</em>. Al aplicarse sobre la hoja del tomate (jitomate), las esporas caen, germinan y colonizan la filósfera de manera agresiva.
+                </p>
+                <p class="text-xs text-gray-300 leading-relaxed">
+                    Las bacterias activas secretan compuestos lipopéptidos y enzimas que degradan la pared celular de los hongos, impidiendo la germinación del tubo germinativo y marchitando el micelio que intenta ingresar a la planta.
+                </p>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Scientific Modal (Pop-up explicativo) -->
+    <div id="info-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-zinc-900 border border-emerald-950 max-w-2xl w-full rounded-3xl overflow-hidden shadow-2xl transition-all duration-300">
+            <!-- Modal Header -->
+            <div class="p-6 border-b border-zinc-800 flex items-center justify-between bg-emerald-950/10">
+                <div class="flex items-center gap-3">
+                    <div class="bg-emerald-500/20 p-2 rounded-xl text-emerald-400">
+                        <i data-lucide="atom" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-emerald-50">Acción Antifúngica de SONATA</h3>
+                        <p class="text-xs text-emerald-400/80">Mecanismo biológico a escala micrométrica</p>
+                    </div>
+                </div>
+                <button id="btn-close-modal" class="text-gray-400 hover:text-white p-2 rounded-lg hover:bg-zinc-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <!-- Modal Body -->
+            <div class="p-6 space-y-4 text-sm text-gray-300 max-h-[70vh] overflow-y-auto">
+                <p>
+                    El fungicida biológico <strong>SONATA</strong> de Bayer está formulado a base de la bacteria <em>Bacillus pumilus</em> (cepa QST 2808). Esta simulación representa de forma simplificada lo que ocurre en la microestructura de una hoja de jitomate:
+                </p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 my-4">
+                    <div class="bg-zinc-950 p-4 rounded-2xl border border-zinc-800 text-center">
+                        <div class="text-purple-400 font-bold text-lg mb-1">01. Patógeno</div>
+                        <p class="text-xs text-gray-400">Las esporas de hongos fitopatógenos germinan, desarrollando hifas para penetrar estomas u hojas.</p>
+                    </div>
+                    <div class="bg-zinc-950 p-4 rounded-2xl border border-zinc-800 text-center">
+                        <div class="text-cyan-400 font-bold text-lg mb-1">02. Aspersión</div>
+                        <p class="text-xs text-gray-400">La aspersión foliar de SONATA deposita millones de endosporas bacterianas resistentes en la hoja.</p>
+                    </div>
+                    <div class="bg-zinc-950 p-4 rounded-2xl border border-zinc-800 text-center">
+                        <div class="text-emerald-400 font-bold text-lg mb-1">03. Inhibición</div>
+                        <p class="text-xs text-gray-400">Al germinar, <em>Bacillus</em> produce aminoazúcares que compiten y destruyen las hifas en crecimiento.</p>
+                    </div>
+                </div>
+
+                <h4 class="font-semibold text-emerald-400 text-base mt-6">Tres formas simultáneas de protección:</h4>
+                <ul class="list-disc pl-5 space-y-2 text-xs text-gray-300">
+                    <li><strong>Competencia por espacio y nutrientes:</strong> Las bacterias proliferan rápidamente creando una película protectora física sobre la hoja.</li>
+                    <li><strong>Destrucción directa del patógeno:</strong> Las enzimas degradan la quitina de las paredes del hongo, provocando lisis (ruptura celular).</li>
+                    <li><strong>Activación de defensas:</strong> Estimula de forma natural el sistema inmunológico sistémico de la planta de jitomate.</li>
+                </ul>
+            </div>
+            
+            <!-- Modal Footer -->
+            <div class="p-6 bg-zinc-950 border-t border-zinc-800 flex justify-end">
+                <button id="btn-modal-entendido" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-6 py-2.5 rounded-xl transition">
+                    Entendido
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script de Simulación en Canvas & Audio -->
+    <script>
+        // Inicialización de Iconos Lucide
+        lucide.createIcons();
+
+        // Elementos del DOM
+        const canvas = document.getElementById('simulationCanvas');
+        const ctx = canvas.getContext('2d');
+        const btnPlay = document.getElementById('btn-play');
+        const btnReset = document.getElementById('btn-reset');
+        const btnSpray = document.getElementById('btn-spray');
+        const btnAddFungus = document.getElementById('btn-add-fungus');
+        const btnInfo = document.getElementById('btn-info');
+        const btnCloseModal = document.getElementById('btn-close-modal');
+        const btnModalEntendido = document.getElementById('btn-modal-entendido');
+        const modal = document.getElementById('info-modal');
+        
+        // Elementos de Control de Audio e Inicio
+        const audioOverlay = document.getElementById('audio-start-overlay');
+        const btnStartSimulation = document.getElementById('btn-start-simulation');
+        const subtitlesBox = document.getElementById('subtitles-box');
+        const subtitlesText = document.getElementById('subtitles-text');
+        const slideVolume = document.getElementById('slide-volume');
+        const btnMute = document.getElementById('btn-mute');
+        const muteIcon = document.getElementById('mute-icon');
+        const audioStatusText = document.getElementById('audio-status-text');
+
+        const slideFungusSpeed = document.getElementById('slide-fungus-speed');
+        const slideSprayAmount = document.getElementById('slide-spray-amount');
+        const valFungusSpeed = document.getElementById('val-fungus-speed');
+        const valSprayAmount = document.getElementById('val-spray-amount');
+
+        const statFungiSpores = document.getElementById('stat-fungi-spores');
+        const statFungiMycelium = document.getElementById('stat-fungi-mycelium');
+        const statBacillusSpores = document.getElementById('stat-bacillus-spores');
+        const statBacillusActive = document.getElementById('stat-bacillus-active');
+
+        const alertBox = document.getElementById('canvas-alert');
+        const alertTitle = document.getElementById('alert-title');
+        const alertDesc = document.getElementById('alert-desc');
+
+        // Estado Global de la Simulación
+        let isRunning = true;
+        let fungusGrowthMultiplier = 1.0;
+        let sprayQuantity = 50;
+
+        // Entidades de la Simulación
+        let fungalSpores = [];
+        let backgroundCells = [];
+        let trichomes = []; 
+        let stomata = []; 
+        let fallingSpores = []; 
+        let activeBacteria = []; 
+        let dustParticles = []; 
+
+        // --- SISTEMA DE AUDIO Y NARRACIÓN ---
+        const apiKey = ""; // Se proporcionará dinámicamente en tiempo de ejecución
+        let audioMuted = false;
+        let audioVolume = 0.8;
+        let audioContext = null;
+        let currentAudioSource = null;
+        let currentNarratorState = "intro"; // intro, germinating, invitation, spraying, victory
+        let invitationTimer = null;
+
+        // Inicializar el Contexto de Audio Web (para sintetizadores locales y reproducción)
+        function initAudioContext() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+        }
+
+        // Convertir PCM de la API de Gemini a un búfer reproducible por el navegador
+        function pcmToWav(buffer, sampleRate) {
+            const bufferLength = buffer.length;
+            const wavHeader = new ArrayBuffer(44);
+            const view = new DataView(wavHeader);
+
+            /* RIFF identifier */
+            view.setUint32(0, 0x52494646, false); // "RIFF"
+            /* file length */
+            view.setUint32(4, 36 + bufferLength * 2, true);
+            /* RIFF type */
+            view.setUint32(8, 0x57415645, false); // "WAVE"
+            /* format chunk identifier */
+            view.setUint32(12, 0x666d7420, false); // "fmt "
+            /* format chunk length */
+            view.setUint32(16, 16, true);
+            /* sample format (raw) */
+            view.setUint16(20, 1, true);
+            /* channel count */
+            view.setUint16(22, 1, true); // Mono
+            /* sample rate */
+            view.setUint32(24, sampleRate, true);
+            /* byte rate (sample rate * block align) */
+            view.setUint32(28, sampleRate * 2, true);
+            /* block align (channel count * bytes per sample) */
+            view.setUint16(32, 2, true);
+            /* bits per sample */
+            view.setUint16(34, 16, true);
+            /* data chunk identifier */
+            view.setUint32(36, 0x64617461, false); // "data"
+            /* chunk length */
+            view.setUint32(40, bufferLength * 2, true);
+
+            const blob = new Blob([wavHeader, buffer], { type: 'audio/wav' });
+            return blob;
+        }
+
+        // Llamar a la API de voz de Gemini con reintentos y exponencial backoff
+        async function speakWithGemini(textToSpeak, voiceName = "Kore") {
+            if (audioMuted) return;
+            initAudioContext();
+            audioStatusText.textContent = "Sintetizando Voz...";
+
+            // Payload para la API de Gemini TTS
+            const payload = {
+                contents: [{
+                    parts: [{ text: textToSpeak }]
+                }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: {
+                                voiceName: voiceName // Voces premium sugeridas: Kore, Zephyr, Puck
+                            }
+                        }
+                    }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+            
+            // Función para reintentos con retraso exponencial (MANDATORIO)
+            const fetchWithRetry = async (retries = 5, delay = 1000) => {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    return await response.json();
+                } catch (error) {
+                    if (retries > 0) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        return fetchWithRetry(retries - 1, delay * 2);
+                    } else {
+                        throw error;
+                    }
+                }
+            };
+
+            try {
+                const result = await fetchWithRetry();
+                // Extraer audio en base64
+                const inlineData = result.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+                if (!inlineData) {
+                    console.error("No se recibió formato de audio en la respuesta.");
+                    audioStatusText.textContent = "Error de Voz";
+                    return;
+                }
+
+                const mimeType = inlineData.mimeType;
+                const sampleRate = parseInt(mimeType.match(/rate=(\d+)/)?.[1] || "24000", 10);
+                const rawAudio = atob(inlineData.data);
+                const len = rawAudio.length;
+                const bytes = new Uint8Array(len);
+                for (let i = 0; i < len; i++) {
+                    bytes[i] = rawAudio.charCodeAt(i);
+                }
+
+                // Convertir PCM16 a WAV reproducible
+                const pcm16Data = new Int16Array(bytes.buffer);
+                const wavBlob = pcmToWav(pcm16Data, sampleRate);
+                const audioUrl = URL.createObjectURL(wavBlob);
+
+                // Detener narración anterior antes de iniciar la nueva
+                if (currentAudioSource) {
+                    currentAudioSource.pause();
+                }
+
+                currentAudioSource = new Audio(audioUrl);
+                currentAudioSource.volume = audioVolume;
+                currentAudioSource.play();
+
+                audioStatusText.textContent = "Narrando...";
+                currentAudioSource.onended = () => {
+                    audioStatusText.textContent = "Audio Listo";
+                };
+
+            } catch (err) {
+                console.error("Error en la síntesis de voz:", err);
+                audioStatusText.textContent = "Error de Conexión";
+                // Caída suave (Fallback a SpeechSynthesis nativo del navegador si falla el API)
+                nativeSpeechFallback(textToSpeak);
+            }
+        }
+
+        // Fallback nativo por si falla la llamada a la API
+        function nativeSpeechFallback(text) {
+            if (audioMuted) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'es-MX';
+            utterance.rate = 1.0;
+            utterance.volume = audioVolume;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // Efectos de sonido locales sintetizados por código (Web Audio API)
+        function playSfx(type) {
+            if (audioMuted) return;
+            initAudioContext();
+            
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+
+            if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, audioContext.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(150, audioContext.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.15, audioContext.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+                osc.start();
+                osc.stop(audioContext.currentTime + 0.1);
+            } else if (type === 'spray') {
+                // Sonido de siseo blanco para la aspersión líquida
+                const bufferSize = audioContext.sampleRate * 1.5; // 1.5 segundos
+                const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noiseNode = audioContext.createBufferSource();
+                noiseNode.buffer = buffer;
+
+                // Filtro para simular el siseo del agua
+                const filter = audioContext.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 1000;
+                filter.Q.value = 1.5;
+
+                const noiseGain = audioContext.createGain();
+                noiseGain.gain.setValueAtTime(0.0, audioContext.currentTime);
+                noiseGain.gain.linearRampToValueAtTime(0.12, audioContext.currentTime + 0.2);
+                noiseGain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 1.4);
+
+                noiseNode.connect(filter);
+                filter.connect(noiseGain);
+                noiseGain.connect(audioContext.destination);
+
+                noiseNode.start();
+                noiseNode.stop(audioContext.currentTime + 1.5);
+            }
+        }
+
+        // --- GESTIÓN DE LA GUÍA POR VOZ ---
+        function runNarratorScript(state) {
+            currentNarratorState = state;
+            let text = "";
+            let subtitles = "";
+
+            if (state === 'intro') {
+                text = "Bienvenido al visor de control foliar. Frente a nosotros tenemos una vista micrométrica de una hoja de jitomate limpia, mostrando sus células superficiales y sus estomas de respiración.";
+                subtitles = "Bienvenido al visor de control foliar de Bayer. Frente a nosotros tenemos una vista microscópica de una hoja de jitomate limpia.";
+                
+                // Programar el siguiente paso: germinación de hongos
+                setTimeout(() => {
+                    if (currentNarratorState === 'intro') {
+                        runNarratorScript('germinating');
+                    }
+                }, 7500);
+
+            } else if (state === 'germinating') {
+                text = "¡Alerta! Esporas del hongo fitopatógeno han caído en la hoja. Se puede observar cómo comienzan a germinar, expandiendo su tubo de germinación y desarrollando hifas para devorar el tejido celular del jitomate.";
+                subtitles = "¡Alerta! Esporas de hongos han caído en la hoja y comienzan a germinar, expandiendo su hifa para devorar las células de jitomate.";
+                
+                // Programar invitación activa para realizar la aspersión
+                setTimeout(() => {
+                    if (currentNarratorState === 'germinating') {
+                        runNarratorScript('invitation');
+                    }
+                }, 8500);
+
+            } else if (state === 'invitation') {
+                text = "La infección se está saliendo de control. Por favor, presione el gran botón azul de aspersión foliar de SONATA para liberar millones de endosporas de bacilo y proteger el cultivo.";
+                subtitles = "⚠️ La infección avanza. ¡Por favor, presione el botón de ASPERSIÓN FOLIAR de SONATA para liberar la protección biológica!";
+                
+                // Si el usuario no presiona, recordarle de forma persuasiva
+                invitationTimer = setInterval(() => {
+                    if (currentNarratorState === 'invitation') {
+                        speakWithGemini("No esperemos más. Aplique el tratamiento biológico de SONATA presionando el botón de aspersión ahora mismo.");
+                        subtitlesText.textContent = "⏱️ ¡Aplica SONATA! Presiona el botón de Aspersión Foliar ahora mismo.";
+                    }
+                }, 15000);
+
+            } else if (state === 'spraying') {
+                if (invitationTimer) clearInterval(invitationTimer);
+                text = "Perfecto. Las endosporas de Bacillus pumilus contenidas en SONATA han aterrizado y germinan velozmente. Observe cómo estas bacterias colonizan la filósfera y secretan potentes compuestos activos que destruyen la pared celular fúngica, frenando por completo el avance de la enfermedad.";
+                subtitles = "💧 ¡Excelente aplicación! Las bacterias benéficas de SONATA colonizan la hoja y liberan metabolitos que inhiben y lisan el hongo.";
+                
+                // Verificar victoria biológica
+                setTimeout(() => {
+                    runNarratorScript('victory');
+                }, 12000);
+
+            } else if (state === 'victory') {
+                text = "El cultivo de jitomate está a salvo. Gracias a la acción preventiva y curativa de SONATA, el micelio del hongo se ha marchitado y la hoja recuperó su inmunidad natural.";
+                subtitles = "✅ ¡Victoria biológica! Las hifas del hongo se han marchitado por completo y la salud de la hoja está protegida.";
+            }
+
+            subtitlesText.textContent = subtitles;
+            speakWithGemini(text);
+        }
+
+
+        // --- CÓDIGO DEL RENDERIZADOR Y FÍSICA (SIMULACIÓN) ---
+
+        // Dimensiones del Canvas ajustables
+        function resizeCanvas() {
+            const rect = canvas.parentNode.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            initBackground(); 
+        }
+
+        function showAlert(title, description) {
+            alertTitle.textContent = title;
+            alertDesc.textContent = description;
+            alertBox.classList.remove('hidden');
+            setTimeout(() => {
+                alertBox.classList.add('hidden');
+            }, 3500);
+        }
+
+        // Generación de fondo biológico (Células de la epidermis de la hoja de tomate)
+        function initBackground() {
+            backgroundCells = [];
+            stomata = [];
+            trichomes = [];
+            
+            const rows = 6;
+            const cols = 10;
+            const w = canvas.width / cols;
+            const h = canvas.height / rows;
+
+            for (let r = 0; r <= rows; r++) {
+                for (let c = 0; c <= cols; c++) {
+                    backgroundCells.push({
+                        x: c * w + (Math.random() - 0.5) * (w * 0.4),
+                        y: r * h + (Math.random() - 0.5) * (h * 0.4),
+                        radius: Math.random() * 20 + 30,
+                        color: `rgb(10, ${Math.floor(Math.random() * 30 + 40)}, ${Math.floor(Math.random() * 10 + 20)})`
+                    });
+                }
+            }
+
+            // Estomas
+            const stomataCount = 3;
+            for (let i = 0; i < stomataCount; i++) {
+                stomata.push({
+                    x: Math.random() * (canvas.width - 200) + 100,
+                    y: Math.random() * (canvas.height - 100) + 50,
+                    size: Math.random() * 15 + 20,
+                    rotation: Math.random() * Math.PI,
+                    openAmount: Math.random() * 0.4 + 0.3
+                });
+            }
+
+            // Tricomas
+            const trichomeCount = 8;
+            for (let i = 0; i < trichomeCount; i++) {
+                trichomes.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    length: Math.random() * 60 + 40,
+                    angle: -Math.PI/2 + (Math.random() - 0.5) * 0.5,
+                    thickness: Math.random() * 3 + 2
+                });
+            }
+
+            // Partículas de polvo microscópicas
+            dustParticles = [];
+            for (let i = 0; i < 40; i++) {
+                dustParticles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 1.5 + 0.5,
+                    alpha: Math.random() * 0.4 + 0.1,
+                    speedX: (Math.random() - 0.5) * 0.2,
+                    speedY: (Math.random() - 0.5) * 0.2
+                });
+            }
+        }
+
+        // Generar Esporas de Hongo iniciales
+        function initFungalSpores(count = 5) {
+            for (let i = 0; i < count; i++) {
+                createSingleFungalSpore();
+            }
+        }
+
+        function createSingleFungalSpore(x = null, y = null) {
+            const posX = x !== null ? x : Math.random() * (canvas.width - 150) + 75;
+            const posY = y !== null ? y : Math.random() * (canvas.height - 100) + 50;
+
+            fungalSpores.push({
+                x: posX,
+                y: posY,
+                size: Math.random() * 8 + 10,
+                angle: Math.random() * Math.PI * 2,
+                germinated: false,
+                germinationProgress: 0,
+                health: 1.0, 
+                hyphae: []
+            });
+        }
+
+        // Inicializador completo del escenario
+        function resetSimulation() {
+            fungalSpores = [];
+            fallingSpores = [];
+            activeBacteria = [];
+            if (invitationTimer) clearInterval(invitationTimer);
+            
+            initBackground();
+            initFungalSpores(5); 
+            
+            // Si el audio está activo, reiniciar la narración
+            if (audioContext) {
+                runNarratorScript('intro');
+            }
+        }
+
+        // Mecanismo de ramificación de hifas
+        function growHypha(spore, parentSegment, speed) {
+            if (spore.health <= 0) return; 
+
+            if (!parentSegment) {
+                if (spore.hyphae.length === 0) {
+                    const angle = spore.angle;
+                    spore.hyphae.push({
+                        points: [{x: spore.x, y: spore.y}],
+                        targetX: spore.x + Math.cos(angle) * 30,
+                        targetY: spore.y + Math.sin(angle) * 30,
+                        angle: angle,
+                        length: 0,
+                        maxLength: Math.random() * 50 + 60,
+                        width: 4,
+                        children: [],
+                        health: 1.0
+                    });
+                }
+            }
+
+            function processGrow(segment) {
+                let isInhibited = false;
+                const tip = segment.points[segment.points.length - 1];
+                
+                for (let b of activeBacteria) {
+                    if (b.germinated) {
+                        const dist = Math.hypot(tip.x - b.x, tip.y - b.y);
+                        if (dist < b.haloRadius) {
+                            isInhibited = true;
+                            segment.health -= 0.04; 
+                            if (segment.health < 0) segment.health = 0;
+                            break;
+                        }
+                    }
+                }
+
+                if (isInhibited && segment.health < 0.2) {
+                    return;
+                }
+
+                if (segment.length < segment.maxLength) {
+                    segment.length += speed * 0.25;
+                    const nextX = segment.points[0].x + Math.cos(segment.angle) * segment.length;
+                    const nextY = segment.points[0].y + Math.sin(segment.angle) * segment.length;
+                    
+                    const jitterX = (Math.random() - 0.5) * 1.5;
+                    const jitterY = (Math.random() - 0.5) * 1.5;
+
+                    segment.points.push({x: nextX + jitterX, y: nextY + jitterY});
+                } else if (segment.children.length === 0 && Math.random() < 0.01 * fungusGrowthMultiplier) {
+                    const branches = Math.random() > 0.6 ? 2 : 1;
+                    const lastPoint = segment.points[segment.points.length - 1];
+                    
+                    for (let i = 0; i < branches; i++) {
+                        const devAngle = (Math.random() - 0.5) * 1.2;
+                        const newAngle = segment.angle + devAngle;
+                        segment.children.push({
+                            points: [{x: lastPoint.x, y: lastPoint.y}],
+                            angle: newAngle,
+                            length: 0,
+                            maxLength: Math.random() * 40 + 50,
+                            width: segment.width * 0.85 > 1.5 ? segment.width * 0.85 : 1.5,
+                            children: [],
+                            health: segment.health
+                        });
+                    }
+                }
+
+                for (let child of segment.children) {
+                    processGrow(child);
+                }
+            }
+
+            for (let rootSeg of spore.hyphae) {
+                processGrow(rootSeg);
+            }
+        }
+
+        // Dibujar un segmento de hifa
+        function drawHypha(segment) {
+            if (segment.points.length < 2) return;
+
+            ctx.beginPath();
+            ctx.moveTo(segment.points[0].x, segment.points[0].y);
+            for (let i = 1; i < segment.points.length; i++) {
+                ctx.lineTo(segment.points[i].x, segment.points[i].y);
+            }
+            
+            const healthyColor = `rgba(168, 85, 247, ${0.4 + segment.health * 0.4})`;
+            const deadColor = `rgba(100, 116, 139, 0.25)`; 
+
+            ctx.strokeStyle = segment.health > 0.5 ? healthyColor : deadColor;
+            ctx.lineWidth = segment.width;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.shadowColor = segment.health > 0.5 ? 'rgba(168, 85, 247, 0.3)' : 'transparent';
+            ctx.shadowBlur = segment.health > 0.5 ? 4 : 0;
+            ctx.stroke();
+            ctx.shadowBlur = 0; 
+
+            for (let child of segment.children) {
+                drawHypha(child);
+            }
+        }
+
+        // Lanzar aspersión de SONATA
+        function triggerSpray() {
+            playSfx('spray');
+            const count = sprayQuantity;
+            
+            for (let i = 0; i < count; i++) {
+                fallingSpores.push({
+                    x: Math.random() * canvas.width,
+                    y: -Math.random() * 100, 
+                    z: Math.random() * 20 + 10, 
+                    targetY: Math.random() * (canvas.height - 40) + 20, 
+                    speedY: Math.random() * 2 + 1.5,
+                    size: Math.random() * 3 + 3,
+                    opacity: 0.1
+                });
+            }
+
+            // Cambiar el script del narrador al estado de aspersión activa
+            runNarratorScript('spraying');
+            showAlert("Aspersión SONATA", `Liberadas ${count} endosporas del bacilo benéfico.`);
+        }
+
+        // Loop de Actualización de Datos
+        function updateSimulation() {
+            if (!isRunning) return;
+
+            for (let p of dustParticles) {
+                p.x += p.speedX;
+                p.y += p.speedY;
+                if (p.x < 0) p.x = canvas.width;
+                if (p.x > canvas.width) p.x = 0;
+                if (p.y < 0) p.y = canvas.height;
+                if (p.y > canvas.height) p.y = 0;
+            }
+
+            for (let spore of fungalSpores) {
+                if (spore.health <= 0) continue;
+
+                for (let b of activeBacteria) {
+                    if (b.germinated) {
+                        const dist = Math.hypot(spore.x - b.x, spore.y - b.y);
+                        if (dist < b.haloRadius) {
+                            spore.health -= 0.004; 
+                            if (spore.health < 0) spore.health = 0;
+                        }
+                    }
+                }
+
+                if (spore.health > 0) {
+                    if (!spore.germinated) {
+                        spore.germinationProgress += 0.003 * fungusGrowthMultiplier;
+                        if (spore.germinationProgress >= 1) {
+                            spore.germinated = true;
+                        }
+                    } else {
+                        growHypha(spore, null, fungusGrowthMultiplier);
+                    }
+                }
+            }
+
+            for (let i = fallingSpores.length - 1; i >= 0; i--) {
+                let sp = fallingSpores[i];
+                sp.y += sp.speedY;
+                if (sp.opacity < 1) sp.opacity += 0.05;
+
+                if (sp.y >= sp.targetY) {
+                    activeBacteria.push({
+                        x: sp.x,
+                        y: sp.targetY,
+                        germinated: false,
+                        germinationProgress: 0,
+                        radius: 2,
+                        maxRadius: Math.random() * 3 + 5,
+                        haloRadius: 0,
+                        maxHaloRadius: Math.random() * 35 + 55,
+                        glowAlpha: 0
+                    });
+                    fallingSpores.splice(i, 1);
+                }
+            }
+
+            for (let b of activeBacteria) {
+                if (!b.germinated) {
+                    b.germinationProgress += 0.009; 
+                    if (b.germinationProgress >= 1) {
+                        b.germinated = true;
+                    }
+                } else {
+                    if (b.radius < b.maxRadius) {
+                        b.radius += 0.05;
+                    }
+                    if (b.haloRadius < b.maxHaloRadius) {
+                        b.haloRadius += 0.4;
+                    }
+                    b.glowAlpha = 0.15 + Math.sin(Date.now() * 0.003) * 0.05;
+                }
+            }
+
+            updateStatsHUD();
+        }
+
+        function getMyceliumCoverage() {
+            if (fungalSpores.length === 0) return 0;
+            let healthyCount = 0;
+            let totalGrowth = 0;
+            for (let s of fungalSpores) {
+                if (s.health > 0) healthyCount++;
+                for (let h of s.hyphae) {
+                    totalGrowth += h.length;
+                    for (let child of h.children) {
+                        totalGrowth += child.length;
+                    }
+                }
+            }
+            if (healthyCount === 0) return 0;
+            return Math.min(Math.round(totalGrowth * 0.05), 100);
+        }
+
+        function updateStatsHUD() {
+            const activeSpores = fungalSpores.filter(s => s.health > 0).length;
+            statFungiSpores.textContent = activeSpores;
+            
+            const coverage = getMyceliumCoverage();
+            statFungiMycelium.textContent = `${coverage}%`;
+            if (coverage > 45) {
+                statFungiMycelium.className = "font-mono text-red-500 font-bold";
+            } else {
+                statFungiMycelium.className = "font-mono text-pink-400";
+            }
+
+            statBacillusSpores.textContent = fallingSpores.length;
+            statBacillusActive.textContent = activeBacteria.filter(b => b.germinated).length;
+        }
+
+        // Renderizado visual en el Canvas
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Hoja de Jitomate (Fondo Celular)
+            for (let cell of backgroundCells) {
+                ctx.beginPath();
+                ctx.arc(cell.x, cell.y, cell.radius, 0, Math.PI * 2);
+                ctx.fillStyle = cell.color;
+                ctx.fill();
+                ctx.strokeStyle = '#051408';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+
+            // Estomas
+            for (let st of stomata) {
+                ctx.save();
+                ctx.translate(st.x, st.y);
+                ctx.rotate(st.rotation);
+                
+                ctx.beginPath();
+                ctx.ellipse(0, 0, st.size * 1.5, st.size * 0.8, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(20, 80, 40, 0.7)';
+                ctx.fill();
+                ctx.strokeStyle = '#0b2612';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.ellipse(0, 0, st.size * 1.2 * st.openAmount, st.size * 0.2, 0, 0, Math.PI * 2);
+                ctx.fillStyle = '#030704';
+                ctx.fill();
+                
+                ctx.restore();
+            }
+
+            // Halos Químicos Preventivos (Metabolitos activos de SONATA)
+            for (let b of activeBacteria) {
+                if (b.germinated && b.haloRadius > 0) {
+                    ctx.save();
+                    let grad = ctx.createRadialGradient(b.x, b.y, b.radius, b.x, b.y, b.haloRadius);
+                    grad.addColorStop(0, `rgba(16, 185, 129, ${b.glowAlpha})`);
+                    grad.addColorStop(0.5, `rgba(16, 185, 129, ${b.glowAlpha * 0.4})`);
+                    grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+                    
+                    ctx.beginPath();
+                    ctx.arc(b.x, b.y, b.haloRadius, 0, Math.PI * 2);
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            // Micelio fúngico
+            for (let spore of fungalSpores) {
+                for (let rootSeg of spore.hyphae) {
+                    drawHypha(rootSeg);
+                }
+            }
+
+            // Esporas de hongo
+            for (let spore of fungalSpores) {
+                ctx.save();
+                ctx.translate(spore.x, spore.y);
+                ctx.rotate(spore.angle);
+
+                if (spore.germinationProgress > 0 && spore.health > 0) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.quadraticCurveTo(15, -10 * spore.germinationProgress, 25 * spore.germinationProgress, 0);
+                    ctx.strokeStyle = `rgba(192, 132, 252, ${spore.health})`;
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                }
+
+                ctx.beginPath();
+                ctx.ellipse(0, 0, spore.size, spore.size * 0.6, 0, 0, Math.PI * 2);
+                
+                if (spore.health > 0) {
+                    let spGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, spore.size);
+                    spGrad.addColorStop(0, '#d8b4fe'); 
+                    spGrad.addColorStop(1, '#6b21a8'); 
+                    ctx.fillStyle = spGrad;
+                    ctx.shadowColor = '#c084fc';
+                    ctx.shadowBlur = 6 * spore.health;
+                } else {
+                    ctx.fillStyle = '#4b5563'; // Espora lizada / muerta
+                    ctx.shadowBlur = 0;
+                }
+                
+                ctx.fill();
+                ctx.strokeStyle = '#3b0764';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Bacterias activas
+            for (let b of activeBacteria) {
+                ctx.save();
+                ctx.translate(b.x, b.y);
+
+                if (!b.germinated) {
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 3, 1.8, Math.PI/4, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(34, 211, 238, 0.9)'; 
+                    ctx.strokeStyle = '#0891b2';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.rect(-b.radius, -b.radius * 0.5, b.radius * 2, b.radius);
+                    ctx.fillStyle = '#10b981'; 
+                    ctx.strokeStyle = '#34d399';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.arc(0, 0, b.radius, 0, Math.PI*2);
+                    ctx.fillStyle = 'rgba(52, 211, 153, 0.4)';
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // Tricomas de la hoja
+            for (let tr of trichomes) {
+                ctx.beginPath();
+                ctx.moveTo(tr.x, tr.y);
+                const endX = tr.x + Math.cos(tr.angle) * tr.length;
+                const endY = tr.y + Math.sin(tr.angle) * tr.length;
+                ctx.lineTo(endX, endY);
+                ctx.strokeStyle = 'rgba(52, 211, 153, 0.12)';
+                ctx.lineWidth = tr.thickness;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+            }
+
+            // Endosporas cayendo
+            for (let sp of fallingSpores) {
+                ctx.save();
+                ctx.translate(sp.x, sp.y);
+                ctx.scale(sp.opacity, sp.opacity);
+
+                ctx.beginPath();
+                ctx.ellipse(0, 0, sp.size, sp.size * 0.5, Math.PI / 4, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(34, 211, 238, ${sp.opacity * 0.85})`;
+                ctx.strokeStyle = `rgba(255, 255, 255, ${sp.opacity})`;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Partículas flotando
+            for (let p of dustParticles) {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(16, 185, 129, ${p.alpha})`;
+                ctx.fill();
+            }
+        }
+
+        function animationLoop() {
+            updateSimulation();
+            render();
+            requestAnimationFrame(animationLoop);
+        }
+
+
+        // --- MANEJADORES DE EVENTOS DE INTERFAZ ---
+
+        // Iniciar Simulación tras interactuar (Requerido por navegadores para activar Audio)
+        btnStartSimulation.addEventListener('click', () => {
+            playSfx('click');
+            audioOverlay.classList.add('hidden');
+            initAudioContext();
+            
+            // Lanzar el script del narrador inicial
+            setTimeout(() => {
+                runNarratorScript('intro');
+            }, 500);
+        });
+
+        // Pausar / Reanudar
+        btnPlay.addEventListener('click', () => {
+            playSfx('click');
+            isRunning = !isRunning;
+            if (isRunning) {
+                btnPlay.innerHTML = '<i data-lucide="pause" id="play-icon" class="w-5 h-5"></i> <span id="play-text">Pausar</span>';
+                if (currentAudioSource) currentAudioSource.play();
+            } else {
+                btnPlay.innerHTML = '<i data-lucide="play" id="play-icon" class="w-5 h-5"></i> <span id="play-text">Reanudar</span>';
+                if (currentAudioSource) currentAudioSource.pause();
+            }
+            lucide.createIcons();
+        });
+
+        // Reiniciar
+        btnReset.addEventListener('click', () => {
+            playSfx('click');
+            resetSimulation();
+        });
+
+        // Disparar Aspersión de SONATA
+        btnSpray.addEventListener('click', () => {
+            triggerSpray();
+        });
+
+        // Añadir Esporas de Hongo de forma manual
+        btnAddFungus.addEventListener('click', () => {
+            playSfx('click');
+            createSingleFungalSpore();
+            showAlert("Inoculación Manual", "Añadida una nueva espora patógena a la hoja.");
+        });
+
+        // Clic en canvas para micro-aspersiones
+        canvas.addEventListener('mousedown', (e) => {
+            playSfx('spray');
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            for (let i = 0; i < 8; i++) {
+                fallingSpores.push({
+                    x: mouseX + (Math.random() - 0.5) * 40,
+                    y: -10,
+                    z: 15,
+                    targetY: mouseY + (Math.random() - 0.5) * 40,
+                    speedY: Math.random() * 2 + 2,
+                    size: Math.random() * 2 + 3,
+                    opacity: 0.1
+                });
+            }
+            showAlert("Micro-Rociado", "Aspersión local sobre la sección foliar.");
+        });
+
+        // Control de Volumen
+        slideVolume.addEventListener('input', (e) => {
+            audioVolume = parseFloat(e.target.value);
+            if (currentAudioSource) {
+                currentAudioSource.volume = audioVolume;
+            }
+            if (audioVolume === 0) {
+                audioMuted = true;
+                muteIcon.setAttribute('data-lucide', 'volume-x');
+            } else {
+                audioMuted = false;
+                muteIcon.setAttribute('data-lucide', 'volume-2');
+            }
+            lucide.createIcons();
+        });
+
+        // Botón Mute
+        btnMute.addEventListener('click', () => {
+            audioMuted = !audioMuted;
+            if (audioMuted) {
+                if (currentAudioSource) currentAudioSource.pause();
+                muteIcon.setAttribute('data-lucide', 'volume-x');
+                audioStatusText.textContent = "Audio Silenciado";
+            } else {
+                if (currentAudioSource && isRunning) currentAudioSource.play();
+                muteIcon.setAttribute('data-lucide', 'volume-2');
+                audioStatusText.textContent = "Audio Activo";
+            }
+            lucide.createIcons();
+        });
+
+        // Controles de Simulación sliders
+        slideFungusSpeed.addEventListener('input', (e) => {
+            fungusGrowthMultiplier = parseFloat(e.target.value);
+            valFungusSpeed.textContent = `${fungusGrowthMultiplier.toFixed(1)}x`;
+        });
+
+        slideSprayAmount.addEventListener('input', (e) => {
+            sprayQuantity = parseInt(e.target.value);
+            valSprayAmount.textContent = `${sprayQuantity} esp.`;
+        });
+
+        // Gestión de Modales
+        btnInfo.addEventListener('click', () => {
+            playSfx('click');
+            modal.classList.remove('hidden');
+        });
+
+        btnCloseModal.addEventListener('click', () => {
+            playSfx('click');
+            modal.classList.add('hidden');
+        });
+
+        btnModalEntendido.addEventListener('click', () => {
+            playSfx('click');
+            modal.classList.add('hidden');
+        });
+
+        // Inicializar ventana adaptativa
+        window.addEventListener('resize', resizeCanvas);
+
+        window.onload = function() {
+            resizeCanvas();
+            initBackground();
+            animationLoop();
+        };
+
+    </script>
+</body>
+</html>
